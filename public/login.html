@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход - Складская система</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body class="login-body-alt">
+    <div class="login-container alt">
+
+        <div class="tabs">
+            <button class="tab active" data-tab="login"><span>ВХОД</span></button>
+
+            <button class="tab" data-tab="register"><span>РЕГИСТРАЦИЯ</span></button>
+        </div>
+
+        <!-- Форма входа -->
+        <form id="loginForm" class="auth-form active">
+            <div id="loginMessage" class="message" style="display: none;"></div>
+
+            <div class="form-group">
+                <label for="username">ЛОГИН ПОЛЬЗОВАТЕЛЯ</label>
+                <input type="text" id="username" name="username" placeholder="Введите ваш логин" required>
+            </div>
+
+            <div class="form-group">
+                <label for="password">ПАРОЛЬ</label>
+                <input type="password" id="password" name="password" placeholder="Введите ваш пароль" required>
+            </div>
+
+            <button type="submit" class="login-btn">ВОЙТИ</button>
+        </form>
+
+        <form id="registerForm" class="auth-form">
+            <div id="registerMessage" class="message" style="display: none;"></div>
+
+            <div class="form-group">
+                <label for="regUsername">ЛОГИН ПОЛЬЗОВАТЕЛЯ</label>
+                <input type="text" id="regUsername" name="username" placeholder="Придумайте логин" required>
+            </div>
+
+            <div class="form-group">
+                <label for="regEmail">EMAIL</label>
+                <input type="email" id="regEmail" name="email" placeholder="Введите ваш email" required>
+            </div>
+
+            <div class="form-group">
+                <label for="regFullName">ФИО</label>
+                <input type="text" id="regFullName" name="full_name" placeholder="Введите ваше полное имя" required>
+            </div>
+
+            <div class="form-group">
+                <label for="regPassword">ПАРОЛЬ</label>
+                <input type="password" id="regPassword" name="password" placeholder="Придумайте пароль" required>
+            </div>
+
+            <div class="form-group">
+                <label for="regConfirmPassword">ПОДТВЕРДИТЕ ПАРОЛЬ</label>
+                <input type="password" id="regConfirmPassword" name="confirmPassword" placeholder="Повторите пароль"
+                    required>
+            </div>
+
+            <button type="submit" class="login-btn">ЗАРЕГИСТРИРОВАТЬСЯ</button>
+        </form>
+    </div>
+
+    <script src="auth.js"></script>
+    <script>
+        const tabs = document.querySelectorAll('.tab');
+        const authForms = document.querySelectorAll('.auth-form');
+
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                const tabName = tab.getAttribute('data-tab');
+
+                tabs.forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+
+                authForms.forEach(form => form.classList.remove('active'));
+                document.getElementById(`${tabName}Form`).classList.add('active');
+
+                document.getElementById('loginMessage').style.display = 'none';
+                document.getElementById('registerMessage').style.display = 'none';
+            });
+        });
+
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const messageDiv = document.getElementById('loginMessage');
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+
+            const originalText = submitBtn.textContent;
+            submitBtn.textContent = 'ВХОД...';
+            submitBtn.disabled = true;
+            messageDiv.style.display = 'none';
+
+            try {
+                await auth.login(username, password);
+            } catch (error) {
+                messageDiv.textContent = error.message;
+                messageDiv.className = 'message error';
+                messageDiv.style.display = 'block';
+            } finally {
+                submitBtn.textContent = originalText;
+                submitBtn.disabled = false;
+            }
+        });
+
+        document.getElementById('registerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const username = document.getElementById('regUsername').value;
+            const email = document.getElementById('regEmail').value;
+            const fullName = document.getElementById('regFullName').value;
+            const password = document.getElementById('regPassword').value;
+            const confirmPassword = document.getElementById('regConfirmPassword').value;
+            const messageDiv = document.getElementById('registerMessage');
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+
+            const originalText = submitBtn.textContent;
+            submitBtn.textContent = 'РЕГИСТРАЦИЯ...';
+            submitBtn.disabled = true;
+            messageDiv.style.display = 'none';
+
+            if (password !== confirmPassword) {
+                messageDiv.textContent = 'Пароли не совпадают';
+                messageDiv.className = 'message error';
+                messageDiv.style.display = 'block';
+                submitBtn.textContent = originalText;
+                submitBtn.disabled = false;
+                return;
+            }
+
+            if (password.length < 6) {
+                messageDiv.textContent = 'Пароль должен содержать минимум 6 символов';
+                messageDiv.className = 'message error';
+                messageDiv.style.display = 'block';
+                submitBtn.textContent = originalText;
+                submitBtn.disabled = false;
+                return;
+            }
+
+            if (username.length < 3) {
+                messageDiv.textContent = 'Логин должен содержать минимум 3 символа';
+                messageDiv.className = 'message error';
+                messageDiv.style.display = 'block';
+                submitBtn.textContent = originalText;
+                submitBtn.disabled = false;
+                return;
+            }
+
+            if (!isValidEmail(email)) {
+                messageDiv.textContent = 'Введите корректный email адрес';
+                messageDiv.className = 'message error';
+                messageDiv.style.display = 'block';
+                submitBtn.textContent = originalText;
+                submitBtn.disabled = false;
+                return;
+            }
+
+            try {
+                await auth.register(username, email, fullName, password);
+                if (!auth.isAuthenticated()) {
+                    messageDiv.textContent = 'Регистрация успешна! Вы можете войти в систему.';
+                    messageDiv.className = 'message success';
+                    messageDiv.style.display = 'block';
+
+                    document.getElementById('registerForm').reset();
+
+                    setTimeout(() => {
+                        document.querySelector('[data-tab="login"]').click();
+                    }, 2000);
+                }
+
+            } catch (error) {
+                messageDiv.textContent = error.message;
+                messageDiv.className = 'message error';
+                messageDiv.style.display = 'block';
+            } finally {
+                submitBtn.textContent = originalText;
+                submitBtn.disabled = false;
+            }
+        });
+
+        function isValidEmail(email) {
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            return emailRegex.test(email);
+        }
+
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                setTimeout(() => {
+                    const activeForm = document.querySelector('.auth-form.active');
+                    const firstInput = activeForm.querySelector('input[type="text"], input[type="email"]');
+                    if (firstInput) {
+                        firstInput.focus();
+                    }
+                }, 100);
+            });
+        });
+    </script>
+    </style>
+</body>
+
+</html>
