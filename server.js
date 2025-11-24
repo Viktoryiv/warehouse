@@ -101,43 +101,49 @@ class WarehouseManager {
 
     static async getLowStockProducts() {
         const [products] = await db.execute(`
-      SELECT p.*, c.name as category_name 
-      FROM products p 
-      LEFT JOIN categories c ON p.category_id = c.id 
-      WHERE p.quantity <= p.min_quantity 
-      ORDER BY p.quantity ASC
-    `);
+          SELECT p.*, c.name as category_name 
+          FROM products p 
+          LEFT JOIN categories c ON p.category_id = c.id 
+          WHERE p.quantity <= p.min_quantity 
+          ORDER BY p.quantity ASC
+        `);
         return products;
     }
 
     static async createIncomingOperation(productId, quantity, reference, notes, userId) {
-        await db.execute('START TRANSACTION');
+        await db.beginTransaction();
 
         try {
             const [product] = await db.execute('SELECT quantity FROM products WHERE id = ?', [productId]);
+            if (!product || product.length === 0) {
+                throw new Error('Товар не найден');
+            }
             const previousQuantity = product[0].quantity;
             const newQuantity = previousQuantity + quantity;
 
             await db.execute('UPDATE products SET quantity = ? WHERE id = ?', [newQuantity, productId]);
 
             await db.execute(
-                'INSERT INTO operations (product_id, type, quantity, previous_quantity, new_quantity, reference, notes, performed_by) VALUES (?, "incoming", ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO operations (product_id, type, quantity, previous_quantity, new_quantity, reference, notes, performed_by, performed_at) VALUES (?, "incoming", ?, ?, ?, ?, ?, ?, NOW())',
                 [productId, quantity, previousQuantity, newQuantity, reference, notes, userId]
             );
 
-            await db.execute('COMMIT');
+            await db.commit();
             return { success: true, newQuantity };
         } catch (error) {
-            await db.execute('ROLLBACK');
+            await db.rollback();
             throw error;
         }
     }
 
     static async createOutgoingOperation(productId, quantity, reference, notes, userId) {
-        await db.execute('START TRANSACTION');
+        await db.beginTransaction();
 
         try {
             const [product] = await db.execute('SELECT quantity FROM products WHERE id = ?', [productId]);
+            if (!product || product.length === 0) {
+                throw new Error('Товар не найден');
+            }
             const previousQuantity = product[0].quantity;
 
             if (previousQuantity < quantity) {
@@ -149,115 +155,129 @@ class WarehouseManager {
             await db.execute('UPDATE products SET quantity = ? WHERE id = ?', [newQuantity, productId]);
 
             await db.execute(
-                'INSERT INTO operations (product_id, type, quantity, previous_quantity, new_quantity, reference, notes, performed_by) VALUES (?, "outgoing", ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO operations (product_id, type, quantity, previous_quantity, new_quantity, reference, notes, performed_by, performed_at) VALUES (?, "outgoing", ?, ?, ?, ?, ?, ?, NOW())',
                 [productId, quantity, previousQuantity, newQuantity, reference, notes, userId]
             );
 
-            await db.execute('COMMIT');
+            await db.commit();
             return { success: true, newQuantity };
         } catch (error) {
-            await db.execute('ROLLBACK');
+            await db.rollback();
             throw error;
         }
     }
 
     static async adjustQuantity(productId, newQuantity, reason, userId) {
-        let connection;
-
         try {
-            connection = await db.getConnection();
-            await connection.execute('START TRANSACTION');
-            console.log(' Transaction started');
-
-            const [rows] = await connection.execute('SELECT quantity FROM products WHERE id = ?', [productId]);
-            console.log(' Current product data:', rows);
-
-            if (rows.length === 0) {
-                await connection.execute('ROLLBACK');
-                throw new Error(`Продукт с ID ${productId} не найден.`);
-            }
-
-            const previousQuantity = rows[0].quantity;
-            const quantityDifference = newQuantity - previousQuantity;
-
-            console.log(' Quantity calculation:', {
+            console.log('Starting quantity adjustment:', {
                 productId,
-                previousQuantity,
                 newQuantity,
-                quantityDifference,
                 reason,
                 userId
             });
 
-            const [updateResult] = await connection.execute(
-                'UPDATE products SET quantity = ? WHERE id = ?',
-                [newQuantity, productId]
+            // Получаем текущие данные товара
+            const [productRows] = await db.execute(
+                'SELECT id, name, quantity FROM products WHERE id = ?',
+                [productId]
             );
-            console.log('Product updated, affected rows:', updateResult.affectedRows);
 
-            const [insertResult] = await connection.execute(
-                'INSERT INTO operations (product_id, type, quantity, previous_quantity, new_quantity, reference, notes, performed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            if (productRows.length === 0) {
+                throw new Error('Товар не найден');
+            }
+
+            const product = productRows[0];
+            const previousQuantity = parseInt(product.quantity);
+            const adjustedQuantity = parseInt(newQuantity);
+
+            console.log('Product found:', {
+                name: product.name,
+                previousQuantity,
+                adjustedQuantity
+            });
+
+            if (previousQuantity === adjustedQuantity) {
+                throw new Error('Новое количество совпадает с текущим');
+            }
+
+            // Обновляем количество товара
+            const [updateResult] = await db.execute(
+                'UPDATE products SET quantity = ? WHERE id = ?',
+                [adjustedQuantity, productId]
+            );
+
+            if (updateResult.affectedRows === 0) {
+                throw new Error('Не удалось обновить количество товара');
+            }
+
+            // Рассчитываем разницу для записи в операции
+            const quantityDifference = adjustedQuantity - previousQuantity;
+
+            // Создаем запись об операции
+            const [operationResult] = await db.execute(
+                `INSERT INTO operations 
+                 (product_id, type, quantity, previous_quantity, new_quantity, reference, notes, performed_by, performed_at) 
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
                 [
                     productId,
                     'adjustment',
-                    quantityDifference,
+                    Math.abs(quantityDifference),
                     previousQuantity,
-                    newQuantity,
-                    'ADJUSTMENT',
-                    reason,
+                    adjustedQuantity,
+                    'КОРРЕКТИРОВКА',
+                    reason || 'Корректировка количества',
                     userId
                 ]
             );
-            console.log('Operation created, ID:', insertResult.insertId);
 
-            await connection.execute('COMMIT');
-            console.log(`Корректировка выполнена: продукт ${productId}, было ${previousQuantity}, стало ${newQuantity}`);
+            console.log('Quantity adjustment successful:', {
+                productId,
+                previousQuantity,
+                newQuantity: adjustedQuantity,
+                difference: quantityDifference,
+                operationId: operationResult.insertId
+            });
 
             return {
                 success: true,
                 previousQuantity,
-                newQuantity,
-                operationId: insertResult.insertId
+                newQuantity: adjustedQuantity,
+                difference: quantityDifference,
+                operationId: operationResult.insertId,
+                message: `Количество успешно изменено: ${previousQuantity} → ${adjustedQuantity}`
             };
 
         } catch (error) {
-            if (connection) {
-                await connection.execute('ROLLBACK');
-                console.log('Transaction rolled back');
-            }
-            console.error("Ошибка при корректировке в БД:", error);
-            console.error("Error details:", {
-                message: error.message,
-                code: error.code,
-                sqlState: error.sqlState,
-                sqlMessage: error.sqlMessage
-            });
+            console.error('Quantity adjustment failed:', error);
             throw error;
-        } finally {
-            if (connection) {
-                connection.release();
-                console.log('Connection released');
-            }
         }
     }
 
+
     static async getMovementReport(startDate, endDate) {
+        // Убеждаемся, что endDate включает весь день (до 23:59:59)
+        const endDateWithTime = endDate.includes(' ') ? endDate : `${endDate} 23:59:59`;
+        const startDateWithTime = startDate.includes(' ') ? startDate : `${startDate} 00:00:00`;
+        
+        console.log('Movement report query:', { startDate: startDateWithTime, endDate: endDateWithTime });
+        
         const [report] = await db.execute(`
       SELECT 
         p.name as product_name,
         p.sku,
         c.name as category_name,
-        SUM(CASE WHEN o.type = 'incoming' THEN o.quantity ELSE 0 END) as total_incoming,
-        SUM(CASE WHEN o.type = 'outgoing' THEN o.quantity ELSE 0 END) as total_outgoing,
+        COALESCE(SUM(CASE WHEN o.type = 'incoming' THEN o.quantity ELSE 0 END), 0) as total_incoming,
+        COALESCE(SUM(CASE WHEN o.type = 'outgoing' THEN o.quantity ELSE 0 END), 0) as total_outgoing,
         COUNT(o.id) as total_operations
       FROM operations o
       LEFT JOIN products p ON o.product_id = p.id
       LEFT JOIN categories c ON p.category_id = c.id
-      WHERE o.performed_at BETWEEN ? AND ?
+      WHERE o.performed_at >= ? AND o.performed_at <= ?
       GROUP BY p.id, p.name, p.sku, c.name
       ORDER BY total_operations DESC
-    `, [startDate, endDate]);
+    `, [startDateWithTime, endDateWithTime]);
 
+        console.log('Movement report result:', report);
         return report;
     }
 
@@ -305,6 +325,52 @@ class WarehouseManager {
             required_quantity: product.required_quantity,
             supplier: product.supplier
         }));
+    }
+
+    static async getProductHistory(productId) {
+        const [history] = await db.execute(`
+            SELECT 
+                o.id,
+                o.type,
+                o.quantity,
+                o.previous_quantity,
+                o.new_quantity,
+                o.reference,
+                o.notes,
+                o.performed_at,
+                u.full_name as performed_by_name,
+                p.name as product_name,
+                p.sku
+            FROM operations o
+            LEFT JOIN users u ON o.performed_by = u.id
+            LEFT JOIN products p ON o.product_id = p.id
+            WHERE o.product_id = ?
+            ORDER BY o.performed_at DESC
+            LIMIT 100
+        `, [productId]);
+
+        return history;
+    }
+
+    static async getUserStatsReport() {
+        const [report] = await db.execute(`
+            SELECT 
+                role,
+                COUNT(*) as total_users,
+                SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) as active_users,
+                SUM(CASE WHEN is_active = 0 THEN 1 ELSE 0 END) as inactive_users
+            FROM users
+            GROUP BY role
+            ORDER BY 
+                CASE role
+                    WHEN 'admin' THEN 1
+                    WHEN 'manager' THEN 2
+                    WHEN 'worker' THEN 3
+                    ELSE 4
+                END
+        `);
+
+        return report;
     }
 }
 
@@ -516,6 +582,32 @@ app.delete('/api/users/:id', authenticateToken, requireRole(['admin']), async (r
     }
 });
 
+app.put('/api/users/:id/block', authenticateToken, requireRole(['admin']), async (req, res) => {
+    try {
+        const userId = parseInt(req.params.id);
+        if (userId === req.user.id) {
+            return res.status(400).json({ error: 'Нельзя заблокировать собственный аккаунт' });
+        }
+
+        await db.execute('UPDATE users SET is_active = FALSE WHERE id = ?', [userId]);
+        res.json({ message: 'Пользователь успешно заблокирован' });
+    } catch (error) {
+        console.error('Block user error:', error);
+        res.status(500).json({ error: 'Ошибка сервера' });
+    }
+});
+
+app.put('/api/users/:id/unblock', authenticateToken, requireRole(['admin']), async (req, res) => {
+    try {
+        const userId = parseInt(req.params.id);
+        await db.execute('UPDATE users SET is_active = TRUE WHERE id = ?', [userId]);
+        res.json({ message: 'Пользователь успешно разблокирован' });
+    } catch (error) {
+        console.error('Unblock user error:', error);
+        res.status(500).json({ error: 'Ошибка сервера' });
+    }
+});
+
 app.get('/api/products', authenticateToken, async (req, res) => {
     try {
         const [products] = await db.execute(`
@@ -601,23 +693,50 @@ app.post('/api/warehouse/incoming', authenticateToken, requireRole(['manager', '
 app.post('/api/warehouse/outgoing', authenticateToken, requireRole(['manager', 'worker']), async (req, res) => {
     try {
         const { product_id, quantity, reference, notes } = req.body;
-        const result = await WarehouseManager.createOutgoingOperation(product_id, quantity, reference, notes, req.user.id);
+        console.log('Outgoing operation request:', { product_id, quantity, reference, notes, userId: req.user.id });
+        
+        if (!product_id || !quantity) {
+            return res.status(400).json({ error: 'Не указаны обязательные поля: product_id, quantity' });
+        }
+        
+        const result = await WarehouseManager.createOutgoingOperation(
+            parseInt(product_id), 
+            parseInt(quantity), 
+            reference || null, 
+            notes || null, 
+            req.user.id
+        );
+        console.log('Outgoing operation result:', result);
         res.json(result);
     } catch (error) {
+        console.error('Outgoing operation error:', error);
         res.status(400).json({ error: error.message });
     }
 });
 
-app.post('/api/warehouse/adjust', authenticateToken, requireRole(['manager']), async (req, res) => {
+app.post('/api/warehouse/adjust', authenticateToken, requireRole(['admin', 'manager']), async (req, res) => {
     try {
-        const { product_id, new_quantity, reason } = req.body;
-        console.log(' Adjust request:', { product_id, new_quantity, reason, user: req.user.id });
+        console.log('Adjust endpoint called by:', req.user);
 
-        const result = await WarehouseManager.adjustQuantity(product_id, new_quantity, reason, req.user.id);
+        const { product_id, new_quantity, reason } = req.body;
+        console.log('Adjust request:', { product_id, new_quantity, reason });
+
+        // Валидация
+        if (!product_id || new_quantity === undefined || !reason) {
+            return res.status(400).json({ error: 'Все поля обязательны' });
+        }
+
+        const result = await WarehouseManager.adjustQuantity(
+            parseInt(product_id),
+            parseInt(new_quantity),
+            reason,
+            req.user.id
+        );
+
         res.json(result);
     } catch (error) {
-        console.error(' Adjust error:', error);
-        res.status(500).json({ error: error.message });
+        console.error('Adjust endpoint error:', error);
+        res.status(500).json({ error: error.message || 'Ошибка при корректировке' });
     }
 });
 
@@ -631,17 +750,25 @@ app.get('/api/warehouse/search', authenticateToken, async (req, res) => {
     }
 });
 
-app.get('/api/warehouse/report/movements', authenticateToken, requireRole(['manager']), async (req, res) => {
+app.get('/api/warehouse/report/movements', authenticateToken, requireRole(['manager', 'admin']), async (req, res) => {
     try {
         const { start_date, end_date } = req.query;
+        console.log('Movement report request:', { start_date, end_date });
+        
+        if (!start_date || !end_date) {
+            return res.status(400).json({ error: 'Не указаны даты начала и окончания периода' });
+        }
+        
         const report = await WarehouseManager.getMovementReport(start_date, end_date);
+        console.log('Movement report returned:', report.length, 'items');
         res.json(report);
     } catch (error) {
-        res.status(500).json({ error: 'Ошибка сервера' });
+        console.error('Movement report error:', error);
+        res.status(500).json({ error: 'Ошибка сервера: ' + error.message });
     }
 });
 
-app.get('/api/warehouse/report/turnover', authenticateToken, requireRole(['manager']), async (req, res) => {
+app.get('/api/warehouse/report/turnover', authenticateToken, requireRole(['manager', 'admin']), async (req, res) => {
     try {
         const analysis = await WarehouseManager.getTurnoverAnalysis();
         res.json(analysis);
@@ -650,12 +777,22 @@ app.get('/api/warehouse/report/turnover', authenticateToken, requireRole(['manag
     }
 });
 
-app.get('/api/warehouse/replenishment-orders', authenticateToken, requireRole(['manager']), async (req, res) => {
+app.get('/api/warehouse/replenishment-orders', authenticateToken, requireRole(['manager', 'admin']), async (req, res) => {
     try {
         const orders = await WarehouseManager.generateReplenishmentOrders();
         res.json(orders);
     } catch (error) {
         res.status(500).json({ error: 'Ошибка сервера' });
+    }
+});
+
+app.get('/api/reports/users', authenticateToken, requireRole(['admin']), async (req, res) => {
+    try {
+        const report = await WarehouseManager.getUserStatsReport();
+        res.json(report);
+    } catch (error) {
+        console.error('User stats report error:', error);
+        res.status(500).json({ error: 'Ошибка сервера: ' + error.message });
     }
 });
 

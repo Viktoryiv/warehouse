@@ -1,0 +1,42 @@
+/**
+ * CSS Variables - переменные для темизации
+ */
+:root {
+    --primary-dark: #5D4037;
+    --primary-medium: #8D6E63;
+    --primary-light: #D7CCC8;
+    --accent-yellow: #FFB300;
+    --accent-orange: #FF8F00;
+    --accent-light: #FFECB3;
+    --accent-lighter: #FFF8E1;
+    --success: #27ae60;
+    --warning: #f39c12;
+    --danger: #e74c3c;
+    --white: #ffffff;
+    --background: #f8f9fa;
+    --shadow: rgba(93, 64, 55, 0.1);
+    --text-primary: #5D4037;
+    --text-secondary: #8D6E63;
+    --border-color: #FFECB3;
+}
+
+/* Темная тема */
+[data-theme="dark"] {
+    --primary-dark: #D7CCC8;
+    --primary-medium: #BCAAA4;
+    --primary-light: #8D6E63;
+    --accent-yellow: #FFB300;
+    --accent-orange: #FF8F00;
+    --accent-light: #5D4037;
+    --accent-lighter: #3E2723;
+    --success: #4CAF50;
+    --warning: #FF9800;
+    --danger: #F44336;
+    --white: #212121;
+    --background: #121212;
+    --shadow: rgba(0, 0, 0, 0.5);
+    --text-primary: #E0E0E0;
+    --text-secondary: #BDBDBD;
+    --border-color: #424242;
+}
+

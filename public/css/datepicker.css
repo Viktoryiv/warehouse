@@ -1,0 +1,118 @@
+/**
+ * Date Picker Styles - красивое оформление выбора даты
+ */
+input[type="date"] {
+    position: relative;
+    cursor: pointer;
+    width: 100%;
+    padding: 14px 50px 14px 18px !important;
+    border: 2px solid var(--accent-light);
+    border-radius: 12px;
+    background: var(--white);
+    color: var(--text-primary);
+    font-size: 15px;
+    font-weight: 500;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none'%3E%3Crect x='3' y='4' width='18' height='18' rx='2' stroke='%235D4037' stroke-width='2'/%3E%3Cpath d='M3 10h18M8 2v4m8-4v4' stroke='%235D4037' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M7 14h2m4 0h2m-6 4h2' stroke='%235D4037' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    background-size: 24px 24px;
+}
+
+input[type="date"]:hover {
+    border-color: var(--accent-yellow);
+    box-shadow: 0 4px 12px rgba(255, 179, 0, 0.15);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none'%3E%3Crect x='3' y='4' width='18' height='18' rx='2' stroke='%23FFB300' stroke-width='2'/%3E%3Cpath d='M3 10h18M8 2v4m8-4v4' stroke='%23FFB300' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M7 14h2m4 0h2m-6 4h2' stroke='%23FFB300' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+    transform: translateY(-1px);
+}
+
+input[type="date"]:focus {
+    outline: none;
+    border-color: var(--accent-orange);
+    box-shadow: 0 0 0 4px rgba(255, 179, 0, 0.1), 0 4px 12px rgba(255, 143, 0, 0.2);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none'%3E%3Crect x='3' y='4' width='18' height='18' rx='2' stroke='%23FF8F00' stroke-width='2.5'/%3E%3Cpath d='M3 10h18M8 2v4m8-4v4' stroke='%23FF8F00' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 14h2m4 0h2m-6 4h2' stroke='%23FF8F00' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator {
+    position: absolute;
+    right: 12px;
+    width: 32px;
+    height: 32px;
+    cursor: pointer;
+    opacity: 0;
+    z-index: 1;
+}
+
+/* Стили для темной темы */
+[data-theme="dark"] input[type="date"] {
+    background: var(--bg-secondary);
+    border-color: var(--border-color);
+    color: var(--text-primary);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none'%3E%3Crect x='3' y='4' width='18' height='18' rx='2' stroke='%23E0E0E0' stroke-width='2'/%3E%3Cpath d='M3 10h18M8 2v4m8-4v4' stroke='%23E0E0E0' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M7 14h2m4 0h2m-6 4h2' stroke='%23E0E0E0' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+[data-theme="dark"] input[type="date"]:hover {
+    border-color: var(--accent-yellow);
+    box-shadow: 0 4px 12px rgba(255, 179, 0, 0.2);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none'%3E%3Crect x='3' y='4' width='18' height='18' rx='2' stroke='%23FFB300' stroke-width='2'/%3E%3Cpath d='M3 10h18M8 2v4m8-4v4' stroke='%23FFB300' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M7 14h2m4 0h2m-6 4h2' stroke='%23FFB300' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+[data-theme="dark"] input[type="date"]:focus {
+    border-color: var(--accent-orange);
+    box-shadow: 0 0 0 4px rgba(255, 179, 0, 0.15), 0 4px 12px rgba(255, 143, 0, 0.25);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none'%3E%3Crect x='3' y='4' width='18' height='18' rx='2' stroke='%23FF8F00' stroke-width='2.5'/%3E%3Cpath d='M3 10h18M8 2v4m8-4v4' stroke='%23FF8F00' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 14h2m4 0h2m-6 4h2' stroke='%23FF8F00' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+/* Календарь (для браузеров, которые поддерживают стилизацию) */
+input[type="date"]::-webkit-datetime-edit-text {
+    color: var(--text-primary);
+    padding: 0 6px;
+    font-weight: 500;
+}
+
+input[type="date"]::-webkit-datetime-edit-month-field,
+input[type="date"]::-webkit-datetime-edit-day-field,
+input[type="date"]::-webkit-datetime-edit-year-field {
+    color: var(--text-primary);
+    padding: 4px 6px;
+    border-radius: 6px;
+    transition: all 0.2s ease;
+}
+
+input[type="date"]::-webkit-datetime-edit-month-field:hover,
+input[type="date"]::-webkit-datetime-edit-day-field:hover,
+input[type="date"]::-webkit-datetime-edit-year-field:hover {
+    background-color: var(--accent-lighter);
+}
+
+input[type="date"]::-webkit-datetime-edit-month-field:focus,
+input[type="date"]::-webkit-datetime-edit-day-field:focus,
+input[type="date"]::-webkit-datetime-edit-year-field:focus {
+    background-color: var(--accent-yellow);
+    color: var(--primary-dark);
+    border-radius: 6px;
+    outline: none;
+}
+
+/* Placeholder стили */
+input[type="date"]:invalid::-webkit-datetime-edit-text {
+    color: #999;
+}
+
+/* Анимация при появлении */
+@keyframes dateInputAppear {
+    from {
+        opacity: 0;
+        transform: translateY(-5px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+input[type="date"] {
+    animation: dateInputAppear 0.3s ease-out;
+}
+

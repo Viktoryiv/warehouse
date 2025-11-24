@@ -1,0 +1,155 @@
+/**
+ * Theme Styles - стили для переключателей темы и языка
+ */
+
+.theme-toggle-btn {
+    background: linear-gradient(135deg, var(--accent-yellow) 0%, var(--accent-orange) 100%);
+    color: var(--white);
+    border: none;
+    padding: 10px 15px;
+    border-radius: 12px;
+    cursor: pointer;
+    font-size: 20px;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 4px 15px rgba(255, 179, 0, 0.3);
+    min-width: 45px;
+    height: 45px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 10px;
+}
+
+.theme-toggle-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(255, 179, 0, 0.4);
+}
+
+.language-toggle-select {
+    background: var(--white);
+    color: var(--text-primary);
+    border: 2px solid var(--border-color);
+    padding: 10px 15px;
+    border-radius: 12px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    min-width: 120px;
+    height: 45px;
+    margin-right: 10px;
+}
+
+.language-toggle-select:focus {
+    outline: none;
+    border-color: var(--accent-yellow);
+    box-shadow: 0 0 0 4px rgba(255, 179, 0, 0.15);
+}
+
+.user-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.user-info > div {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+[data-theme="dark"] .language-toggle-select {
+    background: var(--accent-lighter);
+    color: var(--text-primary);
+    border-color: var(--border-color);
+}
+
+[data-theme="dark"] .theme-toggle-btn {
+    background: linear-gradient(135deg, var(--accent-yellow) 0%, var(--accent-orange) 100%);
+}
+
+/* Адаптация темной темы для основных элементов */
+[data-theme="dark"] body {
+    background: var(--background);
+    color: var(--text-primary);
+}
+
+[data-theme="dark"] .header {
+    background: linear-gradient(135deg, var(--white) 0%, var(--accent-lighter) 100%);
+    border-bottom-color: var(--border-color);
+}
+
+[data-theme="dark"] .nav-container {
+    background: var(--white);
+    border-bottom-color: var(--border-color);
+}
+
+[data-theme="dark"] .nav-tab {
+    background: var(--white);
+    color: var(--text-secondary);
+}
+
+[data-theme="dark"] .nav-tab.active {
+    background: var(--accent-lighter);
+    color: var(--accent-orange);
+}
+
+[data-theme="dark"] .stat-card,
+[data-theme="dark"] .form-container,
+[data-theme="dark"] .table-container,
+[data-theme="dark"] .quick-actions {
+    background: var(--white);
+    border-color: var(--border-color);
+}
+
+[data-theme="dark"] th {
+    background: linear-gradient(135deg, var(--accent-lighter) 0%, var(--white) 100%);
+    color: var(--text-primary);
+    border-bottom-color: var(--accent-yellow);
+}
+
+[data-theme="dark"] tr:hover {
+    background: var(--accent-lighter);
+}
+
+[data-theme="dark"] input[type="text"],
+[data-theme="dark"] input[type="password"],
+[data-theme="dark"] input[type="email"],
+[data-theme="dark"] input[type="number"],
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+    background: var(--accent-lighter);
+    color: var(--text-primary);
+    border-color: var(--border-color);
+}
+
+[data-theme="dark"] input:focus,
+[data-theme="dark"] select:focus,
+[data-theme="dark"] textarea:focus {
+    background: var(--white);
+    border-color: var(--accent-yellow);
+}
+
+[data-theme="dark"] .modal {
+    background: rgba(0, 0, 0, 0.8);
+}
+
+[data-theme="dark"] .modal > div {
+    background: var(--white);
+    border-color: var(--border-color);
+}
+
+[data-theme="dark"] .login-container {
+    background: var(--white);
+    border-color: var(--border-color);
+}
+
+[data-theme="dark"] .login-form h1 {
+    color: var(--text-primary);
+}
+
+[data-theme="dark"] label {
+    color: var(--text-primary);
+}
+

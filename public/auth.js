@@ -169,6 +169,10 @@ class Auth {
     canPerformOperations() {
         return this.hasRole(['manager', 'worker']);
     }
+
+    canAdjustQuantity() {
+        return this.hasRole(['manager']); 
+    }
 }
 
 const auth = new Auth();

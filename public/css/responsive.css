@@ -1,0 +1,65 @@
+/**
+ * Responsive - адаптивные стили
+ */
+@media (max-width: 768px) {
+    .header-content {
+        flex-direction: column;
+        gap: 20px;
+        text-align: center;
+        padding: 0 20px;
+    }
+
+    .dashboard {
+        grid-template-columns: 1fr;
+        gap: 20px;
+    }
+
+    .nav-tabs {
+        flex-direction: column;
+        padding: 0;
+    }
+
+    .nav-tab {
+        text-align: left;
+        padding: 18px 24px;
+        border-bottom: 1px solid var(--accent-light);
+        border-left: 4px solid transparent;
+    }
+
+    .nav-tab.active {
+        border-left-color: var(--accent-orange);
+        border-bottom-color: var(--accent-light);
+    }
+
+    .nav-tab::after {
+        display: none;
+    }
+
+    .form-row {
+        grid-template-columns: 1fr;
+        gap: 20px;
+    }
+
+    .form-container {
+        padding: 30px 25px;
+    }
+
+    .container {
+        padding: 0 20px 40px;
+    }
+
+    .stat-card {
+        padding: 25px 20px;
+    }
+
+    .stat-number {
+        font-size: 2.5em;
+    }
+
+    .modal>div {
+        width: 95%;
+        padding: 30px 25px;
+        margin: 20px;
+    }
+}
+

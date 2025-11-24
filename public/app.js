@@ -1,11 +1,26 @@
+/**
+ * Главный класс приложения - объединяет все модули
+ */
 class WarehouseApp {
     constructor() {
         this.auth = new Auth();
         this.currentSection = 'dashboard';
-        this.products = [];
-        this.categories = [];
-        this.users = [];
-        this.stats = {};
+
+        // Инициализация модулей
+        this.api = new APIClient(this.auth);
+        this.utils = Utils;
+        this.errorHandler = new ErrorHandler(this.utils);
+        this.themeManager = new ThemeManager();
+        this.i18n = new I18nManager();
+        this.chartsManager = new ChartsManager();
+        this.exportManager = new ExportManager(this.utils, this.i18n);
+        this.productsManager = new ProductsManager(this.api, this.auth, this.utils, this.i18n);
+        this.usersManager = new UsersManager(this.api, this.auth, this.utils, this.i18n);
+        this.operationsManager = new OperationsManager(this.api, this.auth, this.utils, this.productsManager, this.i18n);
+        this.reportsManager = new ReportsManager(this.api, this.auth, this.utils, this.chartsManager, this.exportManager, this.errorHandler, this.i18n);
+        this.dashboardManager = new DashboardManager(this.api, this.auth, this.utils, this.i18n);
+        this.navigationManager = new NavigationManager(this.auth, this.utils, this.i18n);
+
         this.init();
     }
 
@@ -16,168 +31,77 @@ class WarehouseApp {
         }
 
         await this.loadInitialData();
-        this.setupNavigation();
+        this.navigationManager.setupNavigation();
         this.setupEventListeners();
         this.showSection('dashboard');
+
+        // Инициализация темы и языка ДО updateUserInfo, чтобы переключатели были доступны всем ролям
+        this.themeManager.setupThemeToggle();
+        this.i18n.setupLanguageToggle();
+
         this.updateUserInfo();
-        this.applyRoleBasedVisibility();
-    }
-
-    async fetchAPI(endpoint, options = {}) {
-        try {
-            const response = await fetch(`/api${endpoint}`, {
-                headers: this.auth.getAuthHeaders(),
-                ...options
-            });
-
-            if (response.status === 401) {
-                this.auth.logout();
-                return;
-            }
-
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
-
-            return await response.json();
-        } catch (error) {
-            console.error('API Error:', error);
-            this.showMessage('Ошибка при загрузке данных', 'error');
-        }
+        this.navigationManager.applyRoleBasedVisibility();
     }
 
     async loadInitialData() {
         try {
             await Promise.all([
-                this.loadStats(),
-                this.loadProducts(),
-                this.loadCategories()
+                this.dashboardManager.loadStats(),
+                this.productsManager.loadProducts(),
+                this.productsManager.loadCategories()
             ]);
 
             if (this.auth.isAdmin()) {
-                await this.loadUsers();
+                await this.usersManager.loadUsers();
             }
         } catch (error) {
             console.error('Error loading initial data:', error);
         }
     }
 
-    async loadStats() {
-        this.stats = await this.fetchAPI('/warehouse/stats') || {};
-        this.updateDashboard();
-    }
-
-    async loadProducts() {
-        this.products = await this.fetchAPI('/products') || [];
-        this.renderProducts();
-    }
-
-    async loadCategories() {
-        this.categories = await this.fetchAPI('/categories') || [];
-        this.renderCategories();
-    }
-
-    async loadUsers() {
-        if (this.auth.isAdmin()) {
-            try {
-                this.users = await this.fetchAPI('/users') || [];
-                this.renderUsers();
-            } catch (error) {
-                console.error('Error loading users:', error);
-                this.showMessage('Ошибка при загрузке пользователей', 'error');
-            }
-        }
-    }
-
     updateUserInfo() {
         const userInfo = document.getElementById('userInfo');
         if (userInfo && this.auth.user) {
-            userInfo.innerHTML = `
+            // Сохраняем переключатели темы и языка (они должны быть доступны всем ролям)
+            const themeToggle = document.getElementById('themeToggle');
+            const languageToggle = document.getElementById('languageToggle');
+
+            // Создаем контейнер для информации о пользователе
+            const userInfoContent = document.createElement('div');
+            userInfoContent.style.display = 'flex';
+            userInfoContent.style.alignItems = 'center';
+            userInfoContent.style.gap = '10px';
+            userInfoContent.innerHTML = `
                 <span>${this.auth.user.full_name}</span>
-                <span class="user-role">${this.getRoleName(this.auth.user.role)}</span>
-                <button onclick="warehouseApp.auth.logout()" class="logout-btn">Выйти</button>
+                <span class="user-role">${this.utils.getRoleName(this.auth.user.role)}</span>
+                <button onclick="warehouseApp.auth.logout()" class="logout-btn" data-i18n="app.logout">Выйти</button>
             `;
+
+            // Очищаем userInfo, но сохраняем переключатели
+            userInfo.innerHTML = '';
+
+            // Добавляем переключатель языка ПЕРВЫМ (слева)
+            if (languageToggle) {
+                userInfo.appendChild(languageToggle);
+            } else {
+                // Если переключатель еще не создан, создаем его
+                this.i18n.setupLanguageToggle();
+            }
+
+            // Добавляем информацию о пользователе
+            userInfo.appendChild(userInfoContent);
+
+            // Добавляем переключатель темы ПОСЛЕ роли (справа от роли)
+            if (themeToggle) {
+                userInfo.appendChild(themeToggle);
+            } else {
+                // Если переключатель еще не создан, создаем его
+                this.themeManager.setupThemeToggle();
+            }
+
+            // Обновляем переводы
+            this.i18n.translatePage();
         }
-    }
-
-    getRoleName(role) {
-        const roles = {
-            'admin': 'Администратор',
-            'manager': 'Менеджер',
-            'worker': 'Работник'
-        };
-        return roles[role] || role;
-    }
-
-    setupNavigation() {
-        const navTabs = document.getElementById('navTabs');
-        const role = this.auth.user.role;
-
-        let tabs = [];
-
-        switch (role) {
-            case 'admin':
-                tabs = [
-                    { id: 'dashboard', name: 'Дашборд' },
-                    { id: 'users', name: 'Пользователи' }
-                ];
-                break;
-            case 'manager':
-                tabs = [
-                    { id: 'dashboard', name: 'Дашборд' },
-                    { id: 'products', name: 'Товары' },
-                    { id: 'operations', name: 'Операции' },
-                    { id: 'low-stock', name: 'Низкий запас' },
-                    { id: 'reports', name: 'Отчеты' }
-                ];
-                break;
-            case 'worker':
-                tabs = [
-                    { id: 'dashboard', name: 'Дашборд' },
-                    { id: 'products', name: 'Товары' },
-                    { id: 'operations', name: 'Операции' },
-                    { id: 'low-stock', name: 'Низкий запас' }
-                ];
-                break;
-        }
-
-        navTabs.innerHTML = tabs.map(tab =>
-            `<button class="nav-tab ${tab.id === 'dashboard' ? 'active' : ''}" data-section="${tab.id}">${tab.name}</button>`
-        ).join('');
-
-        this.setupQuickActions();
-    }
-
-    setupQuickActions() {
-        const quickActions = document.getElementById('quickActions');
-        const role = this.auth.user.role;
-
-        let actions = [];
-
-        switch (role) {
-            case 'admin':
-                actions = [
-                    { text: '👥 Управление пользователями', section: 'users', class: 'btn-primary' }
-                ];
-                break;
-            case 'manager':
-                actions = [
-                    { text: 'Зарегистрировать приход', section: 'operations', class: 'btn-primary' },
-                    { text: 'Зарегистрировать расход', section: 'operations', class: 'btn-success' },
-                    { text: 'Добавить новый товар', section: 'products', class: 'btn-warning' }
-                ];
-                break;
-            case 'worker':
-                actions = [
-                    { text: 'Зарегистрировать приход', section: 'operations', class: 'btn-primary' },
-                    { text: 'Зарегистрировать расход', section: 'operations', class: 'btn-success' }
-                ];
-                break;
-        }
-
-        quickActions.innerHTML = actions.map(action =>
-            `<button class="btn ${action.class}" onclick="warehouseApp.showSection('${action.section}')">${action.text}</button>`
-        ).join('');
     }
 
     setupEventListeners() {
@@ -192,60 +116,37 @@ class WarehouseApp {
         // Search
         if (document.getElementById('searchInput')) {
             document.getElementById('searchInput').addEventListener('input', (e) => {
-                this.searchProducts(e.target.value);
+                this.productsManager.searchProducts(e.target.value);
             });
         }
-    }
 
-    applyRoleBasedVisibility() {
-        const role = this.auth.user.role;
-
-        // Скрываем все элементы управления
-        const elementsToControl = [
-            'addProductForm', 'addUserForm', 'usersList', 'usersMessage',
-            'incomingOperations', 'outgoingOperations', 'adjustOperations', 'adminOperationsMessage',
-            'movementReport', 'turnoverReport', 'replenishmentReport', 'reportsMessage',
-            'productsActionsHeader', 'lowStockActionsHeader'
-        ];
-
-        elementsToControl.forEach(id => {
-            const element = document.getElementById(id);
-            if (element) element.style.display = 'none';
+        // Делегирование событий для форм операций (на случай, если обработчики не привязываются)
+        document.addEventListener('submit', async (e) => {
+            if (e.target.id === 'incomingForm') {
+                e.preventDefault();
+                e.stopPropagation();
+                console.log('Incoming form submitted via event delegation');
+                const result = await this.operationsManager.addIncomingOperation();
+                if (result) {
+                    await this.loadProducts();
+                    await this.loadStats();
+                }
+            } else if (e.target.id === 'outgoingForm') {
+                e.preventDefault();
+                e.stopPropagation();
+                console.log('Outgoing form submitted via event delegation');
+                const result = await this.operationsManager.addOutgoingOperation();
+                if (result) {
+                    await this.loadProducts();
+                    await this.loadStats();
+                }
+            }
         });
-
-        // Показываем элементы в зависимости от роли
-        switch (role) {
-            case 'admin':
-                document.getElementById('addUserForm').style.display = 'block';
-                document.getElementById('usersList').style.display = 'block';
-                document.getElementById('adminOperationsMessage').style.display = 'block';
-                document.getElementById('reportsMessage').style.display = 'block';
-                break;
-
-            case 'manager':
-                document.getElementById('addProductForm').style.display = 'block';
-                document.getElementById('incomingOperations').style.display = 'block';
-                document.getElementById('outgoingOperations').style.display = 'block';
-                document.getElementById('adjustOperations').style.display = 'block';
-                document.getElementById('movementReport').style.display = 'block';
-                document.getElementById('turnoverReport').style.display = 'block';
-                document.getElementById('replenishmentReport').style.display = 'block';
-                document.getElementById('productsActionsHeader').style.display = 'table-cell';
-                document.getElementById('lowStockActionsHeader').style.display = 'table-cell';
-                break;
-
-            case 'worker':
-                document.getElementById('incomingOperations').style.display = 'block';
-                document.getElementById('outgoingOperations').style.display = 'block';
-                document.getElementById('usersMessage').style.display = 'block';
-                document.getElementById('reportsMessage').style.display = 'block';
-                break;
-        }
     }
 
     showSection(sectionName) {
-        if (!this.canAccessSection(sectionName)) {
-            this.showMessage('У вас нет доступа к этому разделу', 'error');
+        if (!this.navigationManager.canAccessSection(sectionName)) {
+            this.utils.showMessage('У вас нет доступа к этому разделу', 'error');
             return;
         }
 
@@ -263,669 +164,293 @@ class WarehouseApp {
         document.getElementById(sectionName).classList.add('active');
 
         // Activate corresponding tab
-        document.querySelector(`[data-section="${sectionName}"]`).classList.add('active');
+        const tab = document.querySelector(`[data-section="${sectionName}"]`);
+        if (tab) {
+            tab.classList.add('active');
+        }
 
         this.currentSection = sectionName;
 
         // Load section-specific data
         switch (sectionName) {
             case 'products':
-                this.renderProducts();
+                this.productsManager.renderProducts();
                 break;
             case 'operations':
-                this.renderOperationForms();
+                this.operationsManager.renderOperationForms();
                 break;
             case 'reports':
-                if (this.auth.isManager()) {
-                    this.loadReports();
+                if (this.auth.isManager() || this.auth.isAdmin()) {
+                    this.reportsManager.loadReports();
                 }
                 break;
             case 'low-stock':
-                this.loadLowStock();
+                this.dashboardManager.loadLowStock();
                 break;
             case 'users':
                 if (this.auth.isAdmin()) {
-                    this.loadUsers();
+                    this.usersManager.loadUsers();
                 }
                 break;
         }
     }
 
-    canAccessSection(sectionName) {
-        const role = this.auth.user.role;
-
-        switch (sectionName) {
-            case 'users':
-                return role === 'admin';
-            case 'reports':
-                return role === 'manager';
-            case 'operations':
-                return role === 'manager' || role === 'worker';
-            case 'products':
-            case 'low-stock':
-            case 'dashboard':
-                return true;
-            default:
-                return false;
-        }
+    // Делегирование методов для обратной совместимости
+    async loadStats() {
+        return await this.dashboardManager.loadStats();
     }
 
-    updateDashboard() {
-        document.getElementById('totalProducts').textContent = this.stats.totalProducts || 0;
-        document.getElementById('totalItems').textContent = this.stats.totalItems || 0;
-        document.getElementById('lowStockCount').textContent = this.stats.lowStockCount || 0;
-        document.getElementById('totalValue').textContent = this.formatCurrency(this.stats.totalValue || 0);
+    async loadProducts() {
+        return await this.productsManager.loadProducts();
     }
 
-    formatCurrency(amount) {
-        return new Intl.NumberFormat('ru-RU', {
-            style: 'currency',
-            currency: 'RUB'
-        }).format(amount);
+    async loadCategories() {
+        return await this.productsManager.loadCategories();
     }
 
-    renderCategories() {
-        const categorySelect = document.getElementById('category_id');
-        if (categorySelect) {
-            categorySelect.innerHTML = '<option value="">Выберите категорию</option>' +
-                this.categories.map(category =>
-                    `<option value="${category.id}">${category.name}</option>`
-                ).join('');
-        }
+    async loadUsers() {
+        return await this.usersManager.loadUsers();
     }
 
     renderProducts() {
-        const tbody = document.getElementById('productsTable');
-        if (!tbody) return;
-
-        tbody.innerHTML = this.products.map(product => `
-            <tr>
-                <td>${product.name}</td>
-                <td>${product.sku}</td>
-                <td>${product.category_name || 'Без категории'}</td>
-                <td>${product.quantity} ${product.unit}</td>
-                <td>${this.formatCurrency(product.price)}</td>
-                <td>
-                    <span class="status-badge ${this.getStockStatus(product)}">
-                        ${this.getStockStatusText(product)}
-                    </span>
-                </td>
-                <td>${product.location || '-'}</td>
-                <td>
-                    ${this.auth.isManager() ? `
-                        <button onclick="warehouseApp.adjustStock(${product.id})" class="btn btn-warning">Корректировка</button>
-                    ` : ''}
-                </td>
-            </tr>
-        `).join('');
+        this.productsManager.renderProducts();
     }
 
-    getStockStatus(product) {
-        if (product.quantity === 0) return 'status-out';
-        if (product.quantity <= product.min_quantity) return 'status-low';
-        return 'status-normal';
+    renderCategories() {
+        this.productsManager.renderCategories();
     }
 
-    getStockStatusText(product) {
-        if (product.quantity === 0) return 'Нет в наличии';
-        if (product.quantity <= product.min_quantity) return 'Мало';
-        return 'В наличии';
+    renderUsers() {
+        this.usersManager.renderUsers();
     }
 
     async addProduct() {
-        if (!this.auth.isManager()) {
-            this.showMessage('У вас нет прав для добавления товаров', 'error');
-            return;
-        }
-
-        const formData = new FormData(document.getElementById('productForm'));
-        const product = {
-            name: formData.get('name'),
-            description: formData.get('description'),
-            sku: formData.get('sku'),
-            category_id: formData.get('category_id') || null,
-            price: parseFloat(formData.get('price')),
-            cost: parseFloat(formData.get('cost')),
-            quantity: parseInt(formData.get('quantity')),
-            min_quantity: parseInt(formData.get('min_quantity')),
-            max_quantity: parseInt(formData.get('max_quantity')),
-            unit: formData.get('unit'),
-            location: formData.get('location'),
-            supplier: formData.get('supplier')
-        };
-
-        try {
-            await this.fetchAPI('/products', {
-                method: 'POST',
-                body: JSON.stringify(product)
-            });
-
-            this.showMessage('Продукт успешно добавлен', 'success');
-            document.getElementById('productForm').reset();
+        const result = await this.productsManager.addProduct();
+        if (result) {
             await this.loadProducts();
             await this.loadStats();
-        } catch (error) {
-            this.showMessage('Ошибка при добавлении продукта', 'error');
         }
     }
 
     async addUser() {
-        if (!this.auth.isAdmin()) {
-            this.showMessage('У вас нет прав для управления пользователями', 'error');
-            return;
-        }
-
-        const formData = new FormData(document.getElementById('userForm'));
-        const user = {
-            username: formData.get('username'),
-            email: formData.get('email'),
-            role: formData.get('role'),
-            full_name: formData.get('full_name'),
-            password: formData.get('password')
-        };
-
-        console.log('Adding user:', user);
-
-        if (!user.username || !user.email || !user.role || !user.full_name || !user.password) {
-            this.showMessage('Все поля обязательны для заполнения', 'error');
-            return;
-        }
-
-        if (user.password.length < 6) {
-            this.showMessage('Пароль должен содержать минимум 6 символов', 'error');
-            return;
-        }
-
-        try {
-            const response = await this.fetchAPI('/users', {
-                method: 'POST',
-                body: JSON.stringify(user)
-            });
-
-            console.log('Add user response:', response);
-
-            if (response && response.message) {
-                this.showMessage(response.message, 'success');
-                document.getElementById('userForm').reset();
-                await this.loadUsers(); // Перезагружаем список пользователей
-            } else if (response && response.error) {
-                this.showMessage(response.error, 'error');
-            } else {
-                this.showMessage('Неизвестная ошибка при добавлении пользователя', 'error');
-            }
-        } catch (error) {
-            console.error('Error adding user:', error);
-            this.showMessage('Ошибка при добавлении пользователя: ' + error.message, 'error');
-        }
-    }
-
-    renderUsers() {
-        const tbody = document.getElementById('usersTable');
-        if (!tbody) return;
-
-        if (this.users.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center;">Пользователи не найдены</td></tr>';
-            return;
-        }
-
-        tbody.innerHTML = this.users.map(user => `
-            <tr>
-                <td>${user.username}</td>
-                <td>${user.email}</td>
-                <td>${user.full_name}</td>
-                <td>${this.getRoleName(user.role)}</td>
-                <td>
-                    <span class="status-badge ${user.is_active ? 'status-normal' : 'status-out'}">
-                        ${user.is_active ? 'Активен' : 'Неактивен'}
-                    </span>
-                </td>
-                <td>${new Date(user.created_at).toLocaleDateString('ru-RU')}</td>
-                <td>
-                    <div class="action-buttons-horizontal">
-                        <button onclick="warehouseApp.editUser(${user.id})" class="btn btn-primary">✏️ Редактировать</button>
-                        <button onclick="warehouseApp.deleteUser(${user.id})" class="btn btn-danger">🗑️ Удалить</button>
-                    </div>
-                </td>
-            </tr>
-        `).join('');
+        await this.usersManager.addUser();
     }
 
     async deleteUser(userId) {
-        if (!this.auth.isAdmin()) {
-            this.showMessage('У вас нет прав для удаления пользователей', 'error');
-            return;
-        }
+        await this.usersManager.deleteUser(userId);
+    }
 
-        const user = this.users.find(u => u.id === userId);
-        if (!user) {
-            this.showMessage('Пользователь не найден', 'error');
-            return;
-        }
+    editUser(userId) {
+        this.usersManager.editUser(userId);
+    }
 
-        if (userId === this.auth.user.id) {
-            this.showMessage('Нельзя удалить собственный аккаунт', 'error');
-            return;
-        }
+    closeEditModal() {
+        this.usersManager.closeEditModal();
+    }
 
-        if (!confirm(`Вы уверены, что хотите удалить пользователя "${user.username}"?`)) {
-            return;
-        }
+    async updateUser() {
+        await this.usersManager.updateUser();
+    }
 
-        try {
-            const response = await this.fetchAPI(`/users/${userId}`, {
-                method: 'DELETE'
-            });
+    async blockUser(userId) {
+        await this.usersManager.blockUser(userId);
+    }
 
-            if (response && response.message) {
-                this.showMessage(response.message, 'success');
-                await this.loadUsers();
-            } else if (response && response.error) {
-                this.showMessage(response.error, 'error');
-            } else {
-                this.showMessage('Неизвестная ошибка при удалении пользователя', 'error');
-            }
-        } catch (error) {
-            console.error('Error deleting user:', error);
-            this.showMessage('Ошибка при удалении пользователя: ' + error.message, 'error');
-        }
+    async unblockUser(userId) {
+        await this.usersManager.unblockUser(userId);
     }
 
     renderOperationForms() {
-        this.renderProductSelects();
-    }
-
-    renderProductSelects() {
-        const selects = ['incoming_product', 'outgoing_product', 'adjust_product'];
-        selects.forEach(selectId => {
-            const select = document.getElementById(selectId);
-            if (select) {
-                select.innerHTML = '<option value="">Выберите продукт</option>' +
-                    this.products.map(product =>
-                        `<option value="${product.id}">${product.name} (${product.sku}) - ${product.quantity} ${product.unit}</option>`
-                    ).join('');
-            }
-        });
+        this.operationsManager.renderOperationForms();
     }
 
     async addIncomingOperation() {
-        if (!this.auth.canPerformOperations()) {
-            this.showMessage('У вас нет прав для выполнения операций', 'error');
-            return;
-        }
-
-        const formData = new FormData(document.getElementById('incomingForm'));
-        const operation = {
-            product_id: parseInt(formData.get('product_id')),
-            quantity: parseInt(formData.get('quantity')),
-            reference: formData.get('reference'),
-            notes: formData.get('notes')
-        };
-
-        try {
-            await this.fetchAPI('/warehouse/incoming', {
-                method: 'POST',
-                body: JSON.stringify(operation)
-            });
-
-            this.showMessage('Приход успешно зарегистрирован', 'success');
-            document.getElementById('incomingForm').reset();
+        const result = await this.operationsManager.addIncomingOperation();
+        if (result) {
             await this.loadProducts();
             await this.loadStats();
-        } catch (error) {
-            this.showMessage('Ошибка при регистрации прихода', 'error');
         }
     }
 
     async addOutgoingOperation() {
-        if (!this.auth.canPerformOperations()) {
-            this.showMessage('У вас нет прав для выполнения операций', 'error');
-            return;
-        }
-
-        const formData = new FormData(document.getElementById('outgoingForm'));
-        const operation = {
-            product_id: parseInt(formData.get('product_id')),
-            quantity: parseInt(formData.get('quantity')),
-            reference: formData.get('reference'),
-            notes: formData.get('notes')
-        };
-
-        try {
-            await this.fetchAPI('/warehouse/outgoing', {
-                method: 'POST',
-                body: JSON.stringify(operation)
-            });
-
-            this.showMessage('Расход успешно зарегистрирован', 'success');
-            document.getElementById('outgoingForm').reset();
+        const result = await this.operationsManager.addOutgoingOperation();
+        if (result) {
             await this.loadProducts();
             await this.loadStats();
-        } catch (error) {
-            this.showMessage(error.message || 'Ошибка при регистрации расхода', 'error');
         }
     }
 
     async adjustQuantity() {
-        if (!this.auth.isManager()) {
-            this.showMessage('У вас нет прав для корректировки количества', 'error');
-            return;
-        }
-
-        const formData = new FormData(document.getElementById('adjustForm'));
-        const adjustment = {
-            product_id: parseInt(formData.get('product_id')),
-            new_quantity: parseInt(formData.get('new_quantity')),
-            reason: formData.get('reason')
-        };
-
-        try {
-            await this.fetchAPI('/warehouse/adjust', {
-                method: 'POST',
-                body: JSON.stringify(adjustment)
-            });
-
-            this.showMessage('Количество успешно скорректировано', 'success');
-            document.getElementById('adjustForm').reset();
+        const result = await this.operationsManager.adjustQuantity();
+        if (result) {
             await this.loadProducts();
             await this.loadStats();
-        } catch (error) {
-            this.showMessage('Ошибка при корректировке', 'error');
         }
+    }
+
+    async adjustStock(productId) {
+        await this.operationsManager.adjustStock(productId);
     }
 
     async searchProducts(query) {
-        if (query.length < 2) {
-            this.renderProducts();
-            return;
-        }
-
-        const results = await this.fetchAPI(`/warehouse/search?q=${encodeURIComponent(query)}`);
-        this.renderSearchResults(results);
+        await this.productsManager.searchProducts(query);
     }
-
-    renderSearchResults(products) {
-        const tbody = document.getElementById('productsTable');
-        if (!tbody) return;
-
-        tbody.innerHTML = products.map(product => `
-            <tr>
-                <td>${product.name}</td>
-                <td>${product.sku}</td>
-                <td>${product.category_name}</td>
-                <td>${product.quantity} ${product.unit}</td>
-                <td>${this.formatCurrency(product.price)}</td>
-                <td>
-                    <span class="status-badge ${this.getStockStatus(product)}">
-                        ${this.getStockStatusText(product)}
-                    </span>
-                </td>
-                <td>${product.location}</td>
-                <td>
-                    <button onclick="warehouseApp.showProductHistory(${product.id})" class="btn btn-primary">История</button>
-                </td>
-            </tr>
-        `).join('');
-    }
-
-
-    async adjustStock(productId) {
-        const product = this.products.find(p => p.id === productId);
-        const newQuantity = prompt(`Текущее количество: ${product.quantity}\nВведите новое количество:`, product.quantity);
-
-        if (newQuantity === null || newQuantity === '') return;
-
-        const reason = prompt('Укажите причину корректировки:');
-        if (reason === null) return;
-
-        try {
-            const result = await this.fetchAPI('/warehouse/adjust', {
-                method: 'POST',
-                body: JSON.stringify({
-                    product_id: productId,
-                    new_quantity: parseInt(newQuantity),
-                    reason: reason
-                })
-            });
-
-            if (result && result.success) {
-                this.showMessage(`Количество успешно изменено: ${result.previousQuantity} → ${result.newQuantity}`, 'success');
-                await this.loadProducts();
-                await this.loadStats();
-                this.renderProducts();
-            }
-        } catch (error) {
-            this.showMessage('Ошибка при корректировке: ' + error.message, 'error');
-        }
-    }
-
 
     async loadLowStock() {
-        const products = await this.fetchAPI('/warehouse/low-stock');
-        this.renderLowStock(products);
-    }
-
-    renderLowStock(products) {
-        const tbody = document.getElementById('lowStockTable');
-        if (!tbody) return;
-
-        tbody.innerHTML = products.map(product => `
-            <tr>
-                <td>${product.name}</td>
-                <td>${product.sku}</td>
-                <td>${product.category_name}</td>
-                <td>${product.quantity} / ${product.min_quantity}</td>
-                <td>${product.max_quantity}</td>
-                <td>${this.formatCurrency(product.cost)}</td>
-                <td>${product.supplier || '-'}</td>
-                <td>
-                    ${this.auth.isManager() ? `
-                        <button onclick="warehouseApp.showProductHistory(${product.id})" class="btn btn-primary">История</button>
-                        <button onclick="warehouseApp.adjustStock(${product.id})" class="btn btn-warning">Корректировка</button>
-                    ` : `
-                        <button onclick="warehouseApp.showProductHistory(${product.id})" class="btn btn-primary">История</button>
-                    `}
-                </td>
-            </tr>
-        `).join('');
+        await this.dashboardManager.loadLowStock();
     }
 
     async loadReports() {
-        await this.loadMovementReport();
-        await this.loadTurnoverReport();
-        await this.loadReplenishmentOrders();
+        await this.reportsManager.loadReports();
     }
 
     async loadMovementReport() {
-        const startDate = new Date();
-        startDate.setMonth(startDate.getMonth() - 1);
-
-        const report = await this.fetchAPI(
-            `/warehouse/report/movements?start_date=${startDate.toISOString().split('T')[0]}&end_date=${new Date().toISOString().split('T')[0]}`
-        );
-
-        this.renderMovementReport(report);
+        await this.reportsManager.loadMovementReport();
     }
 
-    renderMovementReport(report) {
-        const tbody = document.getElementById('movementReportTable');
-        if (!tbody) return;
-
-        tbody.innerHTML = report.map(item => `
-            <tr>
-                <td>${item.product_name}</td>
-                <td>${item.sku}</td>
-                <td>${item.category_name}</td>
-                <td>${item.total_incoming}</td>
-                <td>${item.total_outgoing}</td>
-                <td>${item.total_operations}</td>
-            </tr>
-        `).join('');
+    updateDashboard() {
+        this.dashboardManager.updateDashboard();
     }
 
-    async loadTurnoverReport() {
-        const analysis = await this.fetchAPI('/warehouse/report/turnover');
-        this.renderTurnoverReport(analysis);
+    formatCurrency(amount) {
+        return this.utils.formatCurrency(amount);
     }
 
-    renderTurnoverReport(analysis) {
-        const tbody = document.getElementById('turnoverReportTable');
-        if (!tbody) return;
-
-        tbody.innerHTML = analysis.map(item => `
-            <tr>
-                <td>${item.name}</td>
-                <td>${item.sku}</td>
-                <td>${item.category_name}</td>
-                <td>${item.quantity}</td>
-                <td>${item.total_sold || 0}</td>
-                <td>${this.formatCurrency(item.turnover_value || 0)}</td>
-                <td>${item.operation_count}</td>
-            </tr>
-        `).join('');
-    }
-
-    async loadReplenishmentOrders() {
-        const orders = await this.fetchAPI('/warehouse/replenishment-orders');
-        this.renderReplenishmentOrders(orders);
-    }
-
-    renderReplenishmentOrders(orders) {
-        const tbody = document.getElementById('replenishmentTable');
-        if (!tbody) return;
-
-        tbody.innerHTML = orders.map(order => `
-            <tr>
-                <td>${order.product_name}</td>
-                <td>${order.sku}</td>
-                <td>${order.current_quantity} / ${order.min_quantity}</td>
-                <td>${order.required_quantity}</td>
-                <td>${order.supplier || 'Не указан'}</td>
-                <td>
-                    <button onclick="warehouseApp.createReplenishmentOrder(${order.product_id}, ${order.required_quantity})" 
-                            class="btn btn-success">Создать заказ</button>
-                </td>
-            </tr>
-        `).join('');
+    getRoleName(role) {
+        return this.utils.getRoleName(role);
     }
 
     showMessage(message, type) {
-        const messageDiv = document.createElement('div');
-        messageDiv.className = `message ${type}`;
-        messageDiv.textContent = message;
-        messageDiv.style.cssText = 'position: fixed; top: 20px; right: 20px; z-index: 1000; padding: 15px 20px; border-radius: 8px; font-weight: 600;';
-
-        document.body.appendChild(messageDiv);
-
-        setTimeout(() => {
-            messageDiv.remove();
-        }, 5000);
+        this.utils.showMessage(message, type);
     }
 
-    editUser(userId) {
-        if (!this.auth.isAdmin()) {
-            this.showMessage('У вас нет прав для редактирования пользователей', 'error');
-            return;
-        }
-
-        const user = this.users.find(u => u.id === userId);
-        if (!user) {
-            this.showMessage('Пользователь не найден', 'error');
-            return;
-        }
-
-        document.getElementById('edit_user_id').value = user.id;
-        document.getElementById('edit_username').value = user.username;
-        document.getElementById('edit_email').value = user.email;
-        document.getElementById('edit_full_name').value = user.full_name;
-        document.getElementById('edit_role').value = user.role;
-        document.getElementById('edit_is_active').value = user.is_active ? 'true' : 'false';
-
-        document.getElementById('editUserModal').style.display = 'flex';
-    }
-
-    closeEditModal() {
-        document.getElementById('editUserModal').style.display = 'none';
-        document.getElementById('editUserForm').reset();
-    }
-
-    async updateUser() {
-        if (!this.auth.isAdmin()) {
-            this.showMessage('У вас нет прав для редактирования пользователей', 'error');
-            return;
-        }
-
-        const formData = new FormData(document.getElementById('editUserForm'));
-        const user = {
-            id: parseInt(formData.get('id')),
-            username: formData.get('username'),
-            email: formData.get('email'),
-            role: formData.get('role'),
-            full_name: formData.get('full_name'),
-            is_active: formData.get('is_active') === 'true'
-        };
-
-        console.log('Updating user:', user);
-
-        if (!user.username || !user.email || !user.role || !user.full_name) {
-            this.showMessage('Все поля обязательны для заполнения', 'error');
-            return;
-        }
-
+    async showProductHistory(productId) {
         try {
-            const response = await this.fetchAPI(`/users/${user.id}`, {
-                method: 'PUT',
-                body: JSON.stringify(user)
-            });
-
-            console.log('Update user response:', response);
-
-            if (response && response.message) {
-                this.showMessage(response.message, 'success');
-                this.closeEditModal();
-                await this.loadUsers(); // Перезагружаем список пользователей
-            } else if (response && response.error) {
-                this.showMessage(response.error, 'error');
-            } else {
-                this.showMessage('Неизвестная ошибка при обновлении пользователя', 'error');
-            }
+            const history = await this.api.fetchAPI(`/operations/product/${productId}`);
+            this.showHistoryModal(productId, history);
         } catch (error) {
-            console.error('Error updating user:', error);
-            this.showMessage('Ошибка при обновлении пользователя: ' + error.message, 'error');
+            console.error('Error loading product history:', error);
+            const errorMsg = this.i18n ?
+                this.i18n.t('products.historyError') || 'Ошибка при загрузке истории' :
+                'Ошибка при загрузке истории товара';
+            this.utils.showMessage(errorMsg, 'error');
         }
     }
 
-    renderUsers() {
-        const tbody = document.getElementById('usersTable');
-        if (!tbody) return;
+    showHistoryModal(productId, history) {
+        // Создаем или получаем модальное окно
+        let modal = document.getElementById('productHistoryModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'productHistoryModal';
+            modal.className = 'modal';
+            modal.style.cssText = 'display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;';
+            modal.innerHTML = `
+                <div style="background: white; padding: 30px; border-radius: 12px; width: 90%; max-width: 900px; max-height: 90vh; overflow-y: auto;">
+                    <h2 id="historyModalTitle" style="margin-top: 0;">История товара</h2>
+                    <div id="historyModalContent"></div>
+                    <div style="margin-top: 20px; text-align: right;">
+                        <button onclick="warehouseApp.closeHistoryModal()" class="btn btn-primary" id="historyModalCloseBtn">Закрыть</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
 
-        if (this.users.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center;">Пользователи не найдены</td></tr>';
-            return;
+            // Закрытие по клику вне модального окна
+            modal.addEventListener('click', (e) => {
+                if (e.target.id === 'productHistoryModal') {
+                    this.closeHistoryModal();
+                }
+            });
         }
 
-        tbody.innerHTML = this.users.map(user => `
-        <tr>
-            <td>${user.username}</td>
-            <td>${user.email}</td>
-            <td>${user.full_name}</td>
-            <td>${this.getRoleName(user.role)}</td>
-            <td>
-                <span class="status-badge ${user.is_active ? 'status-normal' : 'status-out'}">
-                    ${user.is_active ? 'Активен' : 'Неактивен'}
-                </span>
-            </td>
-            <td>${new Date(user.created_at).toLocaleDateString('ru-RU')}</td>
-            <td>
-                <div class="actions-cell">
-        <button onclick="warehouseApp.editUser(${user.id})" class="btn btn-warning">Редактировать</button>
-        <button onclick="warehouseApp.deleteUser(${user.id})" class="btn btn-danger">Удалить</button>
-    </div>
-            </td>
-        </tr>
-    `).join('');
+        // Получаем информацию о товаре
+        const product = this.productsManager.products.find(p => p.id === productId);
+        const productName = product ? product.name : `ID: ${productId}`;
+        const titleText = this.i18n ?
+            `${this.i18n.t('products.history')}: ${productName}` :
+            `История товара: ${productName}`;
+
+        document.getElementById('historyModalTitle').textContent = titleText;
+
+        // Обновляем текст кнопки закрытия
+        const closeBtn = document.getElementById('historyModalCloseBtn');
+        if (closeBtn) {
+            closeBtn.textContent = this.i18n ? this.i18n.t('users.cancel') : 'Закрыть';
+        }
+
+        // Формируем таблицу истории
+        const content = document.getElementById('historyModalContent');
+        if (!history || history.length === 0) {
+            const noDataText = this.i18n ?
+                this.i18n.t('products.noHistory') || 'История операций отсутствует' :
+                'История операций отсутствует';
+            content.innerHTML = `<p style="text-align: center; padding: 20px;">${noDataText}</p>`;
+        } else {
+            const typeLabels = {
+                'incoming': this.i18n ? this.i18n.t('operations.incoming') : 'Приход',
+                'outgoing': this.i18n ? this.i18n.t('operations.outgoing') : 'Расход',
+                'adjustment': this.i18n ? this.i18n.t('operations.adjust') : 'Корректировка'
+            };
+
+            const dateLabel = this.i18n ? (this.i18n.t('table.date') || 'Дата') : 'Дата';
+            const typeLabel = this.i18n ? (this.i18n.t('table.type') || 'Тип') : 'Тип';
+            const quantityLabel = this.i18n ? this.i18n.t('table.quantity') : 'Количество';
+            const wasLabel = this.i18n ? (this.i18n.t('table.was') || 'Было') : 'Было';
+            const becameLabel = this.i18n ? (this.i18n.t('table.became') || 'Стало') : 'Стало';
+            const documentLabel = this.i18n ? (this.i18n.t('table.document') || 'Документ') : 'Документ';
+            const performedByLabel = this.i18n ? (this.i18n.t('table.performedBy') || 'Выполнил') : 'Выполнил';
+
+            content.innerHTML = `
+                <table style="width: 100%; border-collapse: collapse;">
+                    <thead>
+                        <tr style="background: var(--accent-lighter);">
+                            <th style="padding: 12px; text-align: left; border-bottom: 2px solid var(--accent-light);">${dateLabel}</th>
+                            <th style="padding: 12px; text-align: left; border-bottom: 2px solid var(--accent-light);">${typeLabel}</th>
+                            <th style="padding: 12px; text-align: left; border-bottom: 2px solid var(--accent-light);">${quantityLabel}</th>
+                            <th style="padding: 12px; text-align: left; border-bottom: 2px solid var(--accent-light);">${wasLabel}</th>
+                            <th style="padding: 12px; text-align: left; border-bottom: 2px solid var(--accent-light);">${becameLabel}</th>
+                            <th style="padding: 12px; text-align: left; border-bottom: 2px solid var(--accent-light);">${documentLabel}</th>
+                            <th style="padding: 12px; text-align: left; border-bottom: 2px solid var(--accent-light);">${performedByLabel}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${history.map(op => {
+                const date = new Date(op.performed_at).toLocaleString(this.i18n && this.i18n.currentLang === 'en' ? 'en-US' : 'ru-RU');
+                const typeLabel = typeLabels[op.type] || op.type;
+                const typeColor = op.type === 'incoming' ? '#27ae60' : op.type === 'outgoing' ? '#e74c3c' : '#f39c12';
+
+                return `
+                                <tr style="border-bottom: 1px solid var(--accent-light);">
+                                    <td style="padding: 10px;">${date}</td>
+                                    <td style="padding: 10px;">
+                                        <span style="color: ${typeColor}; font-weight: bold;">${typeLabel}</span>
+                                    </td>
+                                    <td style="padding: 10px;">${op.quantity}</td>
+                                    <td style="padding: 10px;">${op.previous_quantity !== null ? op.previous_quantity : '-'}</td>
+                                    <td style="padding: 10px;">${op.new_quantity !== null ? op.new_quantity : '-'}</td>
+                                    <td style="padding: 10px;">${op.reference || '-'}</td>
+                                    <td style="padding: 10px;">${op.performed_by_name || '-'}</td>
+                                </tr>
+                            `;
+            }).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        modal.style.display = 'flex';
+    }
+
+    closeHistoryModal() {
+        const modal = document.getElementById('productHistoryModal');
+        if (modal) {
+            modal.style.display = 'none';
+        }
+    }
+
+    createReplenishmentOrder(productId, quantity) {
+        // TODO: Implement replenishment order creation
+        this.utils.showMessage('Создание заказа на пополнение будет реализовано в будущем', 'info');
     }
 }
-
-document.addEventListener('DOMContentLoaded', () => {
-    window.warehouseApp = new WarehouseApp();
-});

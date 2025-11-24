@@ -1,0 +1,106 @@
+
+.report-container {
+    background: var(--white);
+    border-radius: 20px;
+    box-shadow: 0 15px 35px var(--shadow);
+    padding: 30px;
+    margin-bottom: 30px;
+    border: 1px solid var(--accent-light);
+}
+
+.report-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+    padding-bottom: 20px;
+    border-bottom: 2px solid var(--accent-light);
+}
+
+.report-header h3 {
+    margin: 0;
+    color: var(--primary-dark);
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.report-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.report-filters {
+    background: var(--accent-lighter);
+    padding: 20px;
+    border-radius: 12px;
+    margin-bottom: 25px;
+}
+
+.chart-container {
+    background: var(--white);
+    padding: 25px;
+    border-radius: 12px;
+    margin-bottom: 25px;
+    border: 1px solid var(--accent-light);
+    position: relative;
+    min-height: 400px;
+    height: 400px;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.chart-container canvas {
+    max-width: 100% !important;
+    max-height: 100% !important;
+    height: auto !important;
+    display: block !important;
+}
+
+.report-table-wrapper {
+    overflow-x: auto;
+    margin-top: 20px;
+}
+
+.report-table-wrapper table {
+    width: 100%;
+    min-width: 600px;
+}
+
+[data-theme="dark"] .report-container {
+    background: var(--white);
+    border-color: var(--border-color);
+}
+
+[data-theme="dark"] .report-header {
+    border-bottom-color: var(--border-color);
+}
+
+[data-theme="dark"] .report-filters {
+    background: var(--accent-lighter);
+}
+
+[data-theme="dark"] .chart-container {
+    background: var(--white);
+    border-color: var(--border-color);
+}
+
+@media (max-width: 768px) {
+    .report-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 15px;
+    }
+
+    .report-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .chart-container {
+        min-height: 300px;
+    }
+}
+
